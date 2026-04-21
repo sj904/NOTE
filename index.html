@@ -47,11 +47,41 @@
                     </div>
                 </div>
                 
-                <div class="form-group">
+                <div class="form-group reminder-settings" id="reminder-settings">
                     <label>
                         <input type="checkbox" id="todo-reminder" name="reminder" checked>
                         启用到期提醒
                     </label>
+                    
+                    <div class="reminder-advanced" id="reminder-advanced">
+                        <div class="form-group">
+                            <label for="todo-reminder-offset">提前提醒时间</label>
+                            <select id="todo-reminder-offset" name="reminderOffset">
+                                <option value="5">5分钟前</option>
+                                <option value="15">15分钟前</option>
+                                <option value="30">30分钟前</option>
+                                <option value="60">1小时前</option>
+                                <option value="120">2小时前</option>
+                                <option value="1440">1天前</option>
+                                <option value="2880">2天前</option>
+                                <option value="4320">3天前</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>
+                                <input type="checkbox" id="todo-recurring-reminder" name="recurringReminder" checked>
+                                周期性提醒（到期前每1小时提醒一次）
+                            </label>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>
+                                <input type="checkbox" id="todo-persistent-notification" name="persistentNotification" checked>
+                                持久化通知（不点击关闭不会消失）
+                            </label>
+                        </div>
+                    </div>
                 </div>
                 
                 <button type="submit" class="btn-primary">添加待办事项</button>
@@ -143,11 +173,41 @@
                     </div>
                 </div>
                 
-                <div class="form-group">
+                <div class="form-group reminder-settings" id="edit-reminder-settings">
                     <label>
                         <input type="checkbox" id="edit-todo-reminder" name="reminder">
                         启用到期提醒
                     </label>
+                    
+                    <div class="reminder-advanced" id="edit-reminder-advanced">
+                        <div class="form-group">
+                            <label for="edit-todo-reminder-offset">提前提醒时间</label>
+                            <select id="edit-todo-reminder-offset" name="reminderOffset">
+                                <option value="5">5分钟前</option>
+                                <option value="15">15分钟前</option>
+                                <option value="30">30分钟前</option>
+                                <option value="60">1小时前</option>
+                                <option value="120">2小时前</option>
+                                <option value="1440">1天前</option>
+                                <option value="2880">2天前</option>
+                                <option value="4320">3天前</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>
+                                <input type="checkbox" id="edit-todo-recurring-reminder" name="recurringReminder">
+                                周期性提醒（到期前每1小时提醒一次）
+                            </label>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>
+                                <input type="checkbox" id="edit-todo-persistent-notification" name="persistentNotification">
+                                持久化通知（不点击关闭不会消失）
+                            </label>
+                        </div>
+                    </div>
                 </div>
                 
                 <button type="submit" class="btn-primary">保存修改</button>

@@ -2,20 +2,72 @@ class TodoApp {
     constructor() {
         this.todos = this.loadTodos();
         this.reminderInterval = null;
+        this.activeNotifications = new Map();
+        this.serviceWorkerRegistration = null;
         this.init();
     }
 
-    init() {
+    async init() {
         this.bindEvents();
         this.render();
         this.startReminderCheck();
         this.setDefaultDate();
+        this.setupToggleReminderSettings();
+        await this.registerServiceWorker();
+        this.requestNotificationPermission();
+    }
+
+    async registerServiceWorker() {
+        if ('serviceWorker' in navigator) {
+            try {
+                this.serviceWorkerRegistration = await navigator.serviceWorker.register('sw.js');
+                console.log('Service Worker 注册成功:', this.serviceWorkerRegistration);
+            } catch (error) {
+                console.log('Service Worker 注册失败:', error);
+            }
+        }
+    }
+
+    requestNotificationPermission() {
+        if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission().then(permission => {
+                console.log('通知权限:', permission);
+            });
+        }
     }
 
     setDefaultDate() {
         const today = new Date().toISOString().split('T')[0];
         document.getElementById('todo-due-date').value = today;
         document.getElementById('todo-due-date').min = today;
+    }
+
+    setupToggleReminderSettings() {
+        const reminderCheckbox = document.getElementById('todo-reminder');
+        const reminderAdvanced = document.getElementById('reminder-advanced');
+        const editReminderCheckbox = document.getElementById('edit-todo-reminder');
+        const editReminderAdvanced = document.getElementById('edit-reminder-advanced');
+
+        const toggleVisibility = (checkbox, advanced) => {
+            if (checkbox.checked) {
+                advanced.style.display = 'block';
+            } else {
+                advanced.style.display = 'none';
+            }
+        };
+
+        if (reminderCheckbox && reminderAdvanced) {
+            toggleVisibility(reminderCheckbox, reminderAdvanced);
+            reminderCheckbox.addEventListener('change', () => {
+                toggleVisibility(reminderCheckbox, reminderAdvanced);
+            });
+        }
+
+        if (editReminderCheckbox && editReminderAdvanced) {
+            editReminderCheckbox.addEventListener('change', () => {
+                toggleVisibility(editReminderCheckbox, editReminderAdvanced);
+            });
+        }
     }
 
     loadTodos() {
@@ -52,9 +104,11 @@ class TodoApp {
             notificationToast.classList.remove('show');
         });
 
-        if ('Notification' in window) {
-            Notification.requestPermission();
-        }
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                this.checkReminders();
+            }
+        });
     }
 
     handleAddTodo(e) {
@@ -70,6 +124,9 @@ class TodoApp {
         e.target.reset();
         this.setDefaultDate();
         document.getElementById('todo-reminder').checked = true;
+        document.getElementById('todo-recurring-reminder').checked = true;
+        document.getElementById('todo-persistent-notification').checked = true;
+        this.setupToggleReminderSettings();
         
         this.showToast('成功', '待办事项已添加');
     }
@@ -89,7 +146,8 @@ class TodoApp {
                 id: todoId,
                 completed: this.todos[index].completed,
                 createdAt: this.todos[index].createdAt,
-                reminderShown: false
+                reminderShown: false,
+                lastReminderTime: null
             };
             this.saveTodos();
             this.render();
@@ -102,6 +160,7 @@ class TodoApp {
         const dueDate = formData.get('dueDate');
         const dueTime = formData.get('dueTime') || '23:59';
         const dueDateTime = new Date(`${dueDate}T${dueTime}`);
+        const reminderOffset = parseInt(formData.get('reminderOffset') || '60', 10);
         
         return {
             id: this.generateId(),
@@ -112,9 +171,13 @@ class TodoApp {
             dueDateTime: dueDateTime.toISOString(),
             priority: formData.get('priority') || 'medium',
             reminder: formData.get('reminder') === 'on',
+            reminderOffset: reminderOffset,
+            recurringReminder: formData.get('recurringReminder') === 'on',
+            persistentNotification: formData.get('persistentNotification') === 'on',
             completed: false,
             createdAt: new Date().toISOString(),
-            reminderShown: false
+            reminderShown: false,
+            lastReminderTime: null
         };
     }
 
@@ -126,6 +189,9 @@ class TodoApp {
         const todo = this.todos.find(t => t.id === id);
         if (todo) {
             todo.completed = !todo.completed;
+            if (todo.completed) {
+                this.dismissNotification(todo.id);
+            }
             this.saveTodos();
             this.render();
         }
@@ -133,10 +199,21 @@ class TodoApp {
 
     deleteTodo(id) {
         if (confirm('确定要删除这个待办事项吗？')) {
+            this.dismissNotification(id);
             this.todos = this.todos.filter(t => t.id !== id);
             this.saveTodos();
             this.render();
             this.showToast('已删除', '待办事项已删除');
+        }
+    }
+
+    dismissNotification(todoId) {
+        if (this.activeNotifications.has(todoId)) {
+            const notification = this.activeNotifications.get(todoId);
+            if (notification && typeof notification.close === 'function') {
+                notification.close();
+            }
+            this.activeNotifications.delete(todoId);
         }
     }
 
@@ -150,6 +227,16 @@ class TodoApp {
             document.getElementById('edit-todo-due-time').value = todo.dueTime || '';
             document.getElementById('edit-todo-priority').value = todo.priority;
             document.getElementById('edit-todo-reminder').checked = todo.reminder;
+            document.getElementById('edit-todo-reminder-offset').value = todo.reminderOffset || '60';
+            document.getElementById('edit-todo-recurring-reminder').checked = todo.recurringReminder;
+            document.getElementById('edit-todo-persistent-notification').checked = todo.persistentNotification;
+            
+            const editReminderAdvanced = document.getElementById('edit-reminder-advanced');
+            if (todo.reminder) {
+                editReminderAdvanced.style.display = 'block';
+            } else {
+                editReminderAdvanced.style.display = 'none';
+            }
             
             document.getElementById('edit-modal').classList.add('show');
         }
@@ -250,6 +337,23 @@ class TodoApp {
         if (isOverdue) classes += ' overdue';
 
         const priorityLabels = { high: '高', medium: '中', low: '低' };
+        
+        const reminderOffsetLabels = {
+            5: '5分钟前',
+            15: '15分钟前',
+            30: '30分钟前',
+            60: '1小时前',
+            120: '2小时前',
+            1440: '1天前',
+            2880: '2天前',
+            4320: '3天前'
+        };
+
+        let reminderInfo = '';
+        if (todo.reminder) {
+            const offsetLabel = reminderOffsetLabels[todo.reminderOffset] || `${todo.reminderOffset}分钟前`;
+            reminderInfo = `<span class="reminder-info">🔔 ${offsetLabel}提醒${todo.recurringReminder ? ' · 每小时重复' : ''}${todo.persistentNotification ? ' · 持久化' : ''}</span>`;
+        }
 
         return `
             <div class="${classes}" data-id="${todo.id}">
@@ -266,12 +370,13 @@ class TodoApp {
                         📅 ${dueDateStr}${dueTimeStr}
                         ${isOverdue ? ' (已过期)' : ''}
                     </span>
-                    ${todo.reminder ? '<span class="todo-reminder-indicator">🔔 提醒已开启</span>' : ''}
+                    ${reminderInfo}
                 </div>
                 
                 <div class="todo-actions">
                     <button class="btn-action btn-edit">✏️ 编辑</button>
                     <button class="btn-action btn-delete">🗑️ 删除</button>
+                    ${todo.reminder && !todo.completed ? `<button class="btn-action btn-test-reminder">🔔 测试提醒</button>` : ''}
                 </div>
             </div>
         `;
@@ -285,10 +390,20 @@ class TodoApp {
             const checkbox = item.querySelector('.todo-checkbox');
             const editBtn = item.querySelector('.btn-edit');
             const deleteBtn = item.querySelector('.btn-delete');
+            const testReminderBtn = item.querySelector('.btn-test-reminder');
 
             checkbox.addEventListener('change', () => this.toggleTodoStatus(id));
             editBtn.addEventListener('click', () => this.openEditModal(id));
             deleteBtn.addEventListener('click', () => this.deleteTodo(id));
+            
+            if (testReminderBtn) {
+                testReminderBtn.addEventListener('click', () => {
+                    const todo = this.todos.find(t => t.id === id);
+                    if (todo) {
+                        this.showReminder(todo, true);
+                    }
+                });
+            }
         });
     }
 
@@ -310,14 +425,39 @@ class TodoApp {
 
     checkReminders() {
         const now = new Date();
-        const fiveMinutesLater = new Date(now.getTime() + 5 * 60000);
-
+        
         this.todos.forEach(todo => {
-            if (todo.reminder && !todo.completed && !todo.reminderShown) {
-                const dueDate = new Date(todo.dueDateTime);
-                
-                if (dueDate <= fiveMinutesLater && dueDate >= now) {
+            if (!todo.reminder || todo.completed) {
+                return;
+            }
+
+            const dueDate = new Date(todo.dueDateTime);
+            const reminderOffsetMs = todo.reminderOffset * 60 * 1000;
+            const reminderStartTime = new Date(dueDate.getTime() - reminderOffsetMs);
+            
+            const shouldRemindNow = now >= reminderStartTime && now <= dueDate;
+            
+            if (!shouldRemindNow) {
+                return;
+            }
+
+            if (!todo.recurringReminder) {
+                if (!todo.reminderShown) {
                     this.showReminder(todo);
+                    todo.reminderShown = true;
+                    this.saveTodos();
+                }
+            } else {
+                const lastReminder = todo.lastReminderTime ? new Date(todo.lastReminderTime) : null;
+                const oneHourMs = 60 * 60 * 1000;
+                
+                const shouldRemind = !lastReminder || 
+                    (now.getTime() - lastReminder.getTime() >= oneHourMs) ||
+                    (now >= reminderStartTime && !todo.reminderShown);
+
+                if (shouldRemind) {
+                    this.showReminder(todo);
+                    todo.lastReminderTime = now.toISOString();
                     todo.reminderShown = true;
                     this.saveTodos();
                 }
@@ -325,28 +465,124 @@ class TodoApp {
         });
     }
 
-    showReminder(todo) {
+    showReminder(todo, isTest = false) {
         const dueDate = new Date(todo.dueDateTime);
-        const timeLeft = Math.round((dueDate - new Date()) / 60000);
-        let timeText = '';
+        const now = new Date();
+        const timeLeftMs = dueDate.getTime() - now.getTime();
+        const timeLeftMinutes = Math.round(timeLeftMs / 60000);
         
-        if (timeLeft <= 0) {
+        let timeText = '';
+        let isOverdue = false;
+        
+        if (timeLeftMinutes <= 0) {
             timeText = '已到期';
-        } else if (timeLeft < 60) {
-            timeText = `${timeLeft}分钟后`;
-        } else {
-            const hours = Math.floor(timeLeft / 60);
-            const minutes = timeLeft % 60;
+            isOverdue = true;
+        } else if (timeLeftMinutes < 60) {
+            timeText = `${timeLeftMinutes}分钟后`;
+        } else if (timeLeftMinutes < 1440) {
+            const hours = Math.floor(timeLeftMinutes / 60);
+            const minutes = timeLeftMinutes % 60;
             timeText = `${hours}小时${minutes > 0 ? minutes + '分钟' : ''}后`;
+        } else {
+            const days = Math.floor(timeLeftMinutes / 1440);
+            const hours = Math.floor((timeLeftMinutes % 1440) / 60);
+            timeText = `${days}天${hours > 0 ? hours + '小时' : ''}后`;
         }
 
-        this.showToast('⏰ 待办事项提醒', `${todo.title} - ${timeText}`);
+        const title = isTest ? '🔔 [测试] 备忘录提醒' : '🔔 备忘录提醒';
+        const message = `${todo.title} - ${timeText}到期${isOverdue ? ' ⚠️' : ''}`;
+        
+        this.showPersistentToast(title, message, todo);
 
         if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification('备忘录提醒', {
-                body: `${todo.title} - ${timeText}到期`,
-                icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">📝</text></svg>'
+            this.showSystemNotification(todo, timeText, isOverdue, isTest);
+        } else if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission().then(permission => {
+                if (permission === 'granted') {
+                    this.showSystemNotification(todo, timeText, isOverdue, isTest);
+                }
             });
+        }
+    }
+
+    showSystemNotification(todo, timeText, isOverdue, isTest = false) {
+        const title = isTest ? '[测试] 备忘录提醒' : '备忘录提醒';
+        const body = `${todo.title}\n${timeText}到期${isOverdue ? ' - 请尽快处理！' : ''}`;
+        
+        const options = {
+            body: body,
+            icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">📝</text></svg>',
+            tag: `memo-${todo.id}`,
+            requireInteraction: todo.persistentNotification && !isTest,
+            renotify: true,
+            silent: false
+        };
+
+        try {
+            if (this.serviceWorkerRegistration && 'showNotification' in this.serviceWorkerRegistration) {
+                this.serviceWorkerRegistration.showNotification(title, options)
+                    .then(() => {
+                        console.log('Service Worker 通知已显示');
+                    })
+                    .catch(err => {
+                        console.log('Service Worker 通知失败，使用普通通知:', err);
+                        this.showRegularNotification(title, options, todo);
+                    });
+            } else {
+                this.showRegularNotification(title, options, todo);
+            }
+        } catch (err) {
+            console.log('通知显示失败:', err);
+            this.showRegularNotification(title, options, todo);
+        }
+    }
+
+    showRegularNotification(title, options, todo) {
+        try {
+            const notification = new Notification(title, options);
+            
+            this.activeNotifications.set(todo.id, notification);
+            
+            notification.onclick = () => {
+                window.focus();
+                this.highlightTodo(todo.id);
+                notification.close();
+            };
+            
+            notification.onclose = () => {
+                this.activeNotifications.delete(todo.id);
+            };
+        } catch (err) {
+            console.log('普通通知显示失败:', err);
+        }
+    }
+
+    highlightTodo(todoId) {
+        const todoElement = document.querySelector(`[data-id="${todoId}"]`);
+        if (todoElement) {
+            todoElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            todoElement.style.animation = 'highlight 2s ease';
+            
+            setTimeout(() => {
+                todoElement.style.animation = '';
+            }, 2000);
+        }
+    }
+
+    showPersistentToast(title, message, todo) {
+        const toast = document.getElementById('notification-toast');
+        const toastTitle = document.getElementById('toast-title');
+        const toastMessage = document.getElementById('toast-message');
+
+        toastTitle.textContent = title;
+        toastMessage.textContent = message;
+        
+        toast.classList.add('show');
+        
+        if (!todo.persistentNotification) {
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 10000);
         }
     }
 
@@ -364,6 +600,18 @@ class TodoApp {
             toast.classList.remove('show');
         }, 5000);
     }
+}
+
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js')
+            .then(registration => {
+                console.log('SW registered: ', registration);
+            })
+            .catch(registrationError => {
+                console.log('SW registration failed: ', registrationError);
+            });
+    });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
