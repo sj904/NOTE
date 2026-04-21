@@ -226,6 +226,46 @@
         </div>
     </div>
 
+    <div id="diagnostic-panel" class="diagnostic-panel">
+        <div class="diagnostic-header">
+            <h3>🔍 通知诊断中心</h3>
+            <button class="btn-close-diagnostic" onclick="document.getElementById('diagnostic-panel').classList.remove('show')">×</button>
+        </div>
+        <div class="diagnostic-content">
+            <div class="diagnostic-item">
+                <span class="diagnostic-label">协议类型:</span>
+                <span id="diag-protocol" class="diagnostic-value">检查中...</span>
+            </div>
+            <div class="diagnostic-item">
+                <span class="diagnostic-label">Notification API:</span>
+                <span id="diag-notification" class="diagnostic-value">检查中...</span>
+            </div>
+            <div class="diagnostic-item">
+                <span class="diagnostic-label">Service Worker:</span>
+                <span id="diag-sw" class="diagnostic-value">检查中...</span>
+            </div>
+            <div class="diagnostic-item">
+                <span class="diagnostic-label">通知权限:</span>
+                <span id="diag-permission" class="diagnostic-value">检查中...</span>
+            </div>
+        </div>
+        <div class="diagnostic-tips">
+            <h4>💡 问题解决方案:</h4>
+            <ul id="diag-tips-list">
+                <li>正在分析...</li>
+            </ul>
+        </div>
+        <div class="diagnostic-actions">
+            <button class="btn-test-notification" onclick="window.todoApp.testNotification()">🔔 测试通知</button>
+            <button class="btn-check-permission" onclick="window.todoApp.requestPermission()">🔒 检查权限</button>
+            <button class="btn-refresh-sw" onclick="window.todoApp.refreshServiceWorker()">🔄 刷新Service Worker</button>
+        </div>
+    </div>
+
+    <button class="btn-diagnostic-toggle" onclick="document.getElementById('diagnostic-panel').classList.toggle('show')">
+        🔍 诊断
+    </button>
+
     <script src="app.js"></script>
 </body>
 </html>
