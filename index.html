@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>备忘录 - 待办事项管理</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1>📝 备忘录</h1>
+            <p class="subtitle">管理您的待办事项，不错过任何重要事情</p>
+        </header>
+
+        <section class="add-todo-section">
+            <h2>添加新的待办事项</h2>
+            <form id="todo-form" class="todo-form">
+                <div class="form-group">
+                    <label for="todo-title">标题 *</label>
+                    <input type="text" id="todo-title" name="title" required placeholder="输入待办事项标题">
+                </div>
+                
+                <div class="form-group">
+                    <label for="todo-description">描述</label>
+                    <textarea id="todo-description" name="description" rows="3" placeholder="输入详细描述（可选）"></textarea>
+                </div>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="todo-due-date">到期日期 *</label>
+                        <input type="date" id="todo-due-date" name="dueDate" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="todo-due-time">到期时间</label>
+                        <input type="time" id="todo-due-time" name="dueTime">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="todo-priority">优先级</label>
+                        <select id="todo-priority" name="priority">
+                            <option value="low">低</option>
+                            <option value="medium" selected>中</option>
+                            <option value="high">高</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="form-group reminder-settings" id="reminder-settings">
+                    <label>
+                        <input type="checkbox" id="todo-reminder" name="reminder" checked>
+                        启用到期提醒
+                    </label>
+                    
+                    <div class="reminder-advanced" id="reminder-advanced">
+                        <div class="form-group">
+                            <label for="todo-reminder-offset">提前提醒时间</label>
+                            <select id="todo-reminder-offset" name="reminderOffset">
+                                <option value="5">5分钟前</option>
+                                <option value="15">15分钟前</option>
+                                <option value="30">30分钟前</option>
+                                <option value="60">1小时前</option>
+                                <option value="120">2小时前</option>
+                                <option value="1440">1天前</option>
+                                <option value="2880">2天前</option>
+                                <option value="4320">3天前</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>
+                                <input type="checkbox" id="todo-recurring-reminder" name="recurringReminder" checked>
+                                周期性提醒（到期前每1小时提醒一次）
+                            </label>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>
+                                <input type="checkbox" id="todo-persistent-notification" name="persistentNotification" checked>
+                                持久化通知（不点击关闭不会消失）
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                
+                <button type="submit" class="btn-primary">添加待办事项</button>
+            </form>
+        </section>
+
+        <section class="todo-list-section">
+            <div class="section-header">
+                <h2>待办事项列表</h2>
+                <div class="filter-controls">
+                    <select id="filter-status" class="filter-select">
+                        <option value="all">全部</option>
+                        <option value="pending">待完成</option>
+                        <option value="completed">已完成</option>
+                        <option value="overdue">已过期</option>
+                    </select>
+                    
+                    <select id="filter-priority" class="filter-select">
+                        <option value="all">全部优先级</option>
+                        <option value="high">高</option>
+                        <option value="medium">中</option>
+                        <option value="low">低</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="stats-bar">
+                <div class="stat-item">
+                    <span class="stat-value" id="total-count">0</span>
+                    <span class="stat-label">总计</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value pending" id="pending-count">0</span>
+                    <span class="stat-label">待完成</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value completed" id="completed-count">0</span>
+                    <span class="stat-label">已完成</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value overdue" id="overdue-count">0</span>
+                    <span class="stat-label">已过期</span>
+                </div>
+            </div>
+            
+            <div id="todo-list" class="todo-list">
+                <div class="empty-state">
+                    <p>暂无待办事项，添加一个开始吧！</p>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <div id="edit-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-btn">&times;</span>
+            <h2>编辑待办事项</h2>
+            <form id="edit-form" class="todo-form">
+                <input type="hidden" id="edit-todo-id">
+                
+                <div class="form-group">
+                    <label for="edit-todo-title">标题 *</label>
+                    <input type="text" id="edit-todo-title" name="title" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="edit-todo-description">描述</label>
+                    <textarea id="edit-todo-description" name="description" rows="3"></textarea>
+                </div>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="edit-todo-due-date">到期日期 *</label>
+                        <input type="date" id="edit-todo-due-date" name="dueDate" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="edit-todo-due-time">到期时间</label>
+                        <input type="time" id="edit-todo-due-time" name="dueTime">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="edit-todo-priority">优先级</label>
+                        <select id="edit-todo-priority" name="priority">
+                            <option value="low">低</option>
+                            <option value="medium">中</option>
+                            <option value="high">高</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="form-group reminder-settings" id="edit-reminder-settings">
+                    <label>
+                        <input type="checkbox" id="edit-todo-reminder" name="reminder">
+                        启用到期提醒
+                    </label>
+                    
+                    <div class="reminder-advanced" id="edit-reminder-advanced">
+                        <div class="form-group">
+                            <label for="edit-todo-reminder-offset">提前提醒时间</label>
+                            <select id="edit-todo-reminder-offset" name="reminderOffset">
+                                <option value="5">5分钟前</option>
+                                <option value="15">15分钟前</option>
+                                <option value="30">30分钟前</option>
+                                <option value="60">1小时前</option>
+                                <option value="120">2小时前</option>
+                                <option value="1440">1天前</option>
+                                <option value="2880">2天前</option>
+                                <option value="4320">3天前</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>
+                                <input type="checkbox" id="edit-todo-recurring-reminder" name="recurringReminder">
+                                周期性提醒（到期前每1小时提醒一次）
+                            </label>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>
+                                <input type="checkbox" id="edit-todo-persistent-notification" name="persistentNotification">
+                                持久化通知（不点击关闭不会消失）
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                
+                <button type="submit" class="btn-primary">保存修改</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="notification-toast" class="notification-toast">
+        <div class="toast-content">
+            <span class="toast-icon">⏰</span>
+            <div class="toast-text">
+                <h4 id="toast-title">提醒</h4>
+                <p id="toast-message">待办事项已到期</p>
+            </div>
+            <button class="toast-close">&times;</button>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
